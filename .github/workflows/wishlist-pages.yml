@@ -1,4 +1,5 @@
 name: Deploy wishlist viewer
+# Deploy after Pages activation
 on:
   push:
     branches: [main]

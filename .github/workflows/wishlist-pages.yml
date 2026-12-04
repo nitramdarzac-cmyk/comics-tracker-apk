@@ -23,6 +23,8 @@ jobs:
       - uses: actions/configure-pages@v5
       - name: Prepare website only
         run: mkdir -p _site/wishlist && cp -r wishlist/. _site/wishlist/ && if [ -f _site/wishlist/background.webp. ]; then mv _site/wishlist/background.webp. _site/wishlist/background.webp; fi
+      - name: Generate PWA icons
+        run: python3 _site/wishlist/generate-icons.py && rm _site/wishlist/generate-icons.py
       - uses: actions/upload-pages-artifact@v3
         with:
           path: _site

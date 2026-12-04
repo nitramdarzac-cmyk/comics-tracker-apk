@@ -22,7 +22,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/configure-pages@v5
       - name: Prepare website only
-        run: mkdir -p _site/wishlist && cp wishlist/index.html _site/wishlist/index.html
+        run: mkdir -p _site/wishlist && cp -r wishlist/. _site/wishlist/
       - uses: actions/upload-pages-artifact@v3
         with:
           path: _site

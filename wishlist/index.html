@@ -35,6 +35,16 @@ body{background-image:linear-gradient(rgba(16,23,39,.14),rgba(16,23,39,.14)),url
 .hero>summary>.summaryLabel{grid-column:1;align-self:center;text-align:left;line-height:1.2;overflow-wrap:anywhere}
 .hero>summary>.count{grid-column:2;align-self:center;text-align:right;justify-self:end}
 .hero>summary>.summaryArrow{grid-column:3;align-self:center;margin-left:0;justify-self:end}
+
+/* Expanding universe cards: the same outline encloses header and all descendants. */
+.section>.universe,.section>.universe:last-child{margin:0 0 8px 16px;padding:0;border:1px solid rgba(239,196,92,.19);border-radius:11px;background:transparent}
+.section>.universe:last-child{margin-bottom:0}
+.universe>summary{border:0;border-radius:10px;padding:10px 9px;min-height:46px;background:rgba(32,45,65,.66)}
+.universe[open]>summary{border-radius:10px 10px 0 0;border-bottom:1px solid rgba(239,196,92,.19)}
+.universe>.hero,.universe>.hero:last-child{margin:0 9px 0 13px;padding:0;border-left:0}
+.universe>.hero:last-child:not([open])>summary{border-bottom:0}
+.universe>.hero:last-child[open]{padding-bottom:4px}
+.universe>summary:focus-visible{outline-offset:-3px}
 </style></head><body><main><h1>Comics Tracker</h1><div>Liste de souhaits de Martin</div><p id="status">Chargement…</p><div id="navTools" hidden><div class="searchBox"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></svg><input id="wishSearch" type="search" placeholder="Rechercher un comic…" aria-label="Rechercher un comic"></div><div class="navActions"><button id="expandAll" type="button"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 6 6 6 6-6 M6 12l6 6 6-6"/></svg><span>Tout développer</span></button><button id="collapseAll" type="button"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 12 6-6 6 6 M6 18l6-6 6 6"/></svg><span>Tout replier</span></button></div></div><div id="list"></div></main><dialog id="comicDetail" aria-labelledby="detailTitle"><button id="closeDetail" type="button">Fermer ✕</button><div id="detailContent"></div></dialog>
 <script>
 let token=location.hash.slice(1);try{if(token)localStorage.setItem('wishlist-token',token);else token=localStorage.getItem('wishlist-token')||''}catch{};if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js').catch(()=>{});const status=document.getElementById('status'),list=document.getElementById('list'),opened=new Map();

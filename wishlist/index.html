@@ -45,6 +45,12 @@ body{background-image:linear-gradient(rgba(16,23,39,.14),rgba(16,23,39,.14)),url
 .universe>.hero:last-child:not([open])>summary{border-bottom:0}
 .universe>.hero:last-child[open]{padding-bottom:4px}
 .universe>summary:focus-visible{outline-offset:-3px}
+
+/* Android wishlist touch feedback: 200ms linear diagonal sweep + fading outline. */
+article{touch-action:manipulation;-webkit-tap-highlight-color:transparent;transform:scale(1);transition:transform 160ms ease-in-out}
+article.comicPressed{transform:scale(.90);transition-duration:65ms}
+.cover .comicTouchTrace{position:absolute;inset:0;width:100%;height:100%;z-index:5;pointer-events:none;overflow:hidden}
+@media(prefers-reduced-motion:reduce){article,article.comicPressed{transform:none;transition:none}}
 </style></head><body><main><h1>Comics Tracker</h1><div>Liste de souhaits de Martin</div><p id="status">Chargement…</p><div id="navTools" hidden><div class="searchBox"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></svg><input id="wishSearch" type="search" placeholder="Rechercher un comic…" aria-label="Rechercher un comic"></div><div class="navActions"><button id="expandAll" type="button"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 6 6 6 6-6 M6 12l6 6 6-6"/></svg><span>Tout développer</span></button><button id="collapseAll" type="button"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 12 6-6 6 6 M6 18l6-6 6 6"/></svg><span>Tout replier</span></button></div></div><div id="list"></div></main><dialog id="comicDetail" aria-labelledby="detailTitle"><button id="closeDetail" type="button">Fermer ✕</button><div id="detailContent"></div></dialog>
 <script>
 let token=location.hash.slice(1);try{if(token)localStorage.setItem('wishlist-token',token);else token=localStorage.getItem('wishlist-token')||''}catch{};if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js?v=3',{updateViaCache:'none'}).catch(()=>{});const status=document.getElementById('status'),list=document.getElementById('list'),opened=new Map();
@@ -77,7 +83,46 @@ function attachCover(img,x){
   img.src=source;
 }
 function showComic(x,future){detailContent.replaceChildren();if(coverSource(x)){const img=el('img','',detailContent);attachCover(img,x)}const h=el('h2',x.title||'Sans titre',detailContent);h.id='detailTitle';const dl=el('dl','',detailContent);for(const [k,v] of [['Série',x.series],['Tome / volume',x.volume],['Auteur',x.author],['Dessinateur',x.artist],['Héros',x.hero],['Univers',x.universe],['Catégorie',x.categoryTag],['Cycle',x.cycle],['Rang',Number(x.order)>0?x.order:''],['Langue',x.vo?'VO':'VF'],['Disponibilité',future?'À venir':'Disponible'],['Date de sortie',x.date?x.date.split('-').reverse().join('/'):future?'Non annoncée':'']]){if(v!==undefined&&v!==null&&String(v).trim()){el('dt',k,dl);el('dd',String(v),dl)}}if(x.synopsis){el('h3','Synopsis',detailContent);el('p',x.synopsis,detailContent)}detail.showModal()}
-function cards(parent,items,future){const grid=el('div','',parent,'grid');for(const x of items){const card=el('article','',grid),cover=el('div','',card,'cover');card.tabIndex=0;card.setAttribute('role','button');card.setAttribute('aria-label','Voir '+(x.title||'le comic'));card.onclick=()=>showComic(x,future);card.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();showComic(x,future)}};if(coverSource(x)){const img=el('img','',cover);img.loading='lazy';attachCover(img,x)}else el('div',future?'À venir':'Sans couverture',cover,'placeholder');if(x.vo)el('span','VO',cover,'vo');el('strong',x.title||'Sans titre',card);el('small',[x.volume?'Tome '+x.volume:'',future&&x.date?x.date.split('-').reverse().join('/'):''].filter(Boolean).join(' · '),card)}}
+function installComicTouchFeedback(card,cover,onOpen){
+  const reduced=()=>window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const svgNS='http://www.w3.org/2000/svg';
+  let raf=0,overlay=null,started=0,finished=false,pending=false,opened=false,pointer=null;
+  function clearTrace(){if(raf)cancelAnimationFrame(raf);raf=0;if(overlay)overlay.remove();overlay=null}
+  function release(){card.classList.remove('comicPressed')}
+  function open(){if(opened||!card.isConnected)return;opened=true;pending=false;release();clearTrace();onOpen();opened=false}
+  function startTrace(){
+    clearTrace();pending=false;finished=false;started=performance.now();
+    if(reduced()){finished=true;return}
+    const w=cover.clientWidth,h=cover.clientHeight;
+    if(w<=4||h<=4){finished=true;return}
+    const svg=document.createElementNS(svgNS,'svg');overlay=svg;
+    svg.setAttribute('class','comicTouchTrace');svg.setAttribute('viewBox','0 0 '+w+' '+h);svg.setAttribute('aria-hidden','true');
+    const sweep=document.createElementNS(svgNS,'polygon');sweep.setAttribute('fill','#fff');svg.append(sweep);
+    const border=document.createElementNS(svgNS,'rect');border.setAttribute('x','2');border.setAttribute('y','2');border.setAttribute('width',String(w-4));border.setAttribute('height',String(h-4));border.setAttribute('rx','4');border.setAttribute('fill','none');border.setAttribute('stroke','#ffbe5a');border.setAttribute('stroke-width','2');svg.append(border);
+    cover.append(svg);
+    function frame(now){
+      if(!card.isConnected){clearTrace();return}
+      const p=Math.max(0,Math.min(1,(now-started)/200)),fade=1-p,d=(w+h)*p;
+      sweep.setAttribute('points',[[d-h-24,0],[d-h+24,0],[d+24,h],[d-24,h]].map(v=>v.join(',')).join(' '));
+      sweep.setAttribute('opacity',String(Math.floor(110*fade)/255));border.setAttribute('opacity',String(Math.floor(255*fade)/255));
+      if(p<1){raf=requestAnimationFrame(frame)}else{finished=true;clearTrace();if(pending)open()}
+    }
+    frame(started);
+  }
+  card.addEventListener('pointerdown',e=>{if(!e.isPrimary||e.button!==0)return;pointer=e.pointerId;card.classList.add('comicPressed');startTrace()});
+  function pointerRelease(e){if(pointer!==e.pointerId)return;pointer=null;release()}
+  card.addEventListener('pointerup',pointerRelease);
+  card.addEventListener('pointerleave',pointerRelease);
+  card.addEventListener('pointercancel',e=>{pointerRelease(e);pending=false;finished=false;started=0;clearTrace()});
+  function activate(keyboard=false){
+    if(reduced()){open();return}
+    if(keyboard||!started){startTrace()}
+    if(finished){open()}else{pending=true}
+  }
+  card.addEventListener('click',e=>activate(e.detail===0));
+  card.addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&!e.repeat){e.preventDefault();activate(true)}});
+}
+function cards(parent,items,future){const grid=el('div','',parent,'grid');for(const x of items){const card=el('article','',grid),cover=el('div','',card,'cover');card.tabIndex=0;card.setAttribute('role','button');card.setAttribute('aria-label','Voir '+(x.title||'le comic'));installComicTouchFeedback(card,cover,()=>showComic(x,future));if(coverSource(x)){const img=el('img','',cover);img.loading='lazy';attachCover(img,x)}else el('div',future?'À venir':'Sans couverture',cover,'placeholder');if(x.vo)el('span','VO',cover,'vo');el('strong',x.title||'Sans titre',card);el('small',[x.volume?'Tome '+x.volume:'',future&&x.date?x.date.split('-').reverse().join('/'):''].filter(Boolean).join(' · '),card)}}
 function series(parent,items,future){const groups=group(items,x=>x.cycle||x.series||'');for(const [name,arr] of [...groups].sort((a,b)=>cmp(a[0],b[0]))){if(name)el('h4',name,parent,'series');cards(parent,arr.sort(future?(a,b)=>cmp(a.date,b.date)||order(a,b):order),future)}}
 function available(parent,items){for(const [u,arr] of [...group(items,x=>x.universe||'Autres')].sort((a,b)=>cmp(a[0],b[0]))){const p=section(parent,'u:'+u,u,arr.length,'universe');for(const [h,books] of [...group(arr,x=>x.categoryTag||x.hero||'Sans héros')].sort((a,b)=>cmp(a[0],b[0]))){series(section(p,'h:'+u+':'+h,h,books.length,'hero'),books,false)}}}
 let last='',allItems=[],searchActive=false;const searchOpened=new Map();const search=document.getElementById('wishSearch'),navTools=document.getElementById('navTools');const normalize=v=>String(v??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();function render(){const q=normalize(search.value.trim());searchActive=!!q;const items=q?allItems.filter(x=>q.split(/\s+/).every(word=>normalize([x.title,x.series,x.hero,x.categoryTag,x.universe,x.cycle,x.volume].join(' ')).includes(word))):allItems;const today=new Date().toLocaleDateString('sv-SE');list.replaceChildren();status.textContent=q?items.length+' résultat'+(items.length===1?'':'s')+' sur '+allItems.length+' comics':allItems.length+(allItems.length===1?' comic':' comics');if(!items.length){el('p',q?'Aucun comic trouvé.':'Aucun comic dans la liste.',list);return;}const future=[],ready=[];for(const x of items)(x.date?x.date>today:x.upcoming?true:false)?future.push(x):ready.push(x);if(ready.length)available(section(list,'ready','Disponibles',ready.length,'section'),ready);if(future.length){const p=section(list,'future','Sorties à venir',future.length,'section');for(const [m,arr] of [...group(future,x=>x.date?x.date.slice(0,7):'~')].sort((a,b)=>cmp(a[0],b[0]))){const label=m==='~'?'Sans date annoncée':new Date(m+'-01T12:00:00').toLocaleDateString('fr-FR',{month:'long',year:'numeric'});series(section(p,'m:'+m,label.charAt(0).toUpperCase()+label.slice(1),arr.length,'month'),arr,true)}}}

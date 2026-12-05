@@ -148,6 +148,8 @@ function releaseCoverBinding(img){
   const state=coverBindings.get(img);
   if(!state)return;
   coverObserver?.unobserve(img);
+  const job=coverJobs.get(state.source);
+  if(job){job.images.delete(img);if(!job.images.size)job.priority=0}
   if(state.url)URL.revokeObjectURL(state.url);
   coverBindings.delete(img);
 }

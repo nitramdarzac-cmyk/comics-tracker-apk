@@ -47,7 +47,7 @@ body{background-image:linear-gradient(rgba(16,23,39,.14),rgba(16,23,39,.14)),url
 .universe>summary:focus-visible{outline-offset:-3px}
 </style></head><body><main><h1>Comics Tracker</h1><div>Liste de souhaits de Martin</div><p id="status">Chargement…</p><div id="navTools" hidden><div class="searchBox"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></svg><input id="wishSearch" type="search" placeholder="Rechercher un comic…" aria-label="Rechercher un comic"></div><div class="navActions"><button id="expandAll" type="button"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 6 6 6 6-6 M6 12l6 6 6-6"/></svg><span>Tout développer</span></button><button id="collapseAll" type="button"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 12 6-6 6 6 M6 18l6-6 6 6"/></svg><span>Tout replier</span></button></div></div><div id="list"></div></main><dialog id="comicDetail" aria-labelledby="detailTitle"><button id="closeDetail" type="button">Fermer ✕</button><div id="detailContent"></div></dialog>
 <script>
-let token=location.hash.slice(1);try{if(token)localStorage.setItem('wishlist-token',token);else token=localStorage.getItem('wishlist-token')||''}catch{};if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js').catch(()=>{});const status=document.getElementById('status'),list=document.getElementById('list'),opened=new Map();
+let token=location.hash.slice(1);try{if(token)localStorage.setItem('wishlist-token',token);else token=localStorage.getItem('wishlist-token')||''}catch{};if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js?v=3',{updateViaCache:'none'}).catch(()=>{});const status=document.getElementById('status'),list=document.getElementById('list'),opened=new Map();
 const cmp=(a,b)=>String(a||'').localeCompare(String(b||''),'fr',{numeric:true,sensitivity:'base'});
 function el(tag,txt,parent,cls){const n=document.createElement(tag);n.textContent=txt; if(cls)n.className=cls;parent.append(n);return n}
 function group(items,key){const m=new Map();for(const x of items){const k=key(x);if(!m.has(k))m.set(k,[]);m.get(k).push(x)}return m}
@@ -55,8 +55,27 @@ function section(parent,key,label,count,cls,initial=false){const d=el('details',
 function num(v){const n=String(v??'').match(/\d+/);return n?Number(n[0]):Infinity}
 function order(a,b){const ao=num(a.order),bo=num(b.order);if(a.cycle&&b.cycle&&ao!==bo)return ao-bo;const av=num(a.volume),bv=num(b.volume);if(av!==bv)return av-bv;return cmp(a.title,b.title)}
 const detail=document.getElementById('comicDetail'),detailContent=document.getElementById('detailContent');document.getElementById('closeDetail').onclick=()=>detail.close();detail.addEventListener('click',e=>{if(e.target===detail){const r=detail.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)detail.close()}});
-function coverSource(x){const value=String(x.cover||'');if(/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(value))return value;if(/^storage:[a-f0-9]{64}$/.test(value)&&token)return 'https://iwpvginojxpdqhrtuasn.supabase.co/functions/v1/wishlist?token='+encodeURIComponent(token)+'&cover='+value.slice(8);return ''}
-function attachCover(img,x){img.src=coverSource(x);img.alt=x.title||'Couverture';img.referrerPolicy='no-referrer';img.decoding='async';img.onerror=()=>{img.replaceWith(Object.assign(document.createElement('div'),{className:'placeholder',textContent:'Couverture indisponible'}))}}
+function coverSource(x){const value=String(x.cover||'');if(/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(value))return value;if(/^storage:[a-f0-9]{64}$/.test(value)&&token)return 'https://iwpvginojxpdqhrtuasn.supabase.co/functions/v1/wishlist?token='+encodeURIComponent(token)+'&cover='+value.slice(8)+'&v=3';return ''}
+function attachCover(img,x){
+  const source=coverSource(x);img.alt=x.title||'Couverture';img.referrerPolicy='no-referrer';img.decoding='async';
+  const unavailable=()=>{if(img.isConnected)img.replaceWith(Object.assign(document.createElement('div'),{className:'placeholder',textContent:'Couverture indisponible'}))};
+  img.onerror=async()=>{
+    img.onerror=null;
+    if(!source.startsWith('https://')){unavailable();return}
+    try{
+      const response=await fetch(source,{cache:'no-store',referrerPolicy:'no-referrer'});
+      if(!response.ok)throw Error('cover');
+      const blob=await response.blob();
+      if(!blob.size||blob.size>10*1024*1024)throw Error('size');
+      const objectUrl=URL.createObjectURL(blob);
+      img.onload=()=>URL.revokeObjectURL(objectUrl);
+      img.onerror=()=>{URL.revokeObjectURL(objectUrl);unavailable()};
+      if(!img.isConnected){URL.revokeObjectURL(objectUrl);return}
+      img.src=objectUrl;
+    }catch{unavailable()}
+  };
+  img.src=source;
+}
 function showComic(x,future){detailContent.replaceChildren();if(coverSource(x)){const img=el('img','',detailContent);attachCover(img,x)}const h=el('h2',x.title||'Sans titre',detailContent);h.id='detailTitle';const dl=el('dl','',detailContent);for(const [k,v] of [['Série',x.series],['Tome / volume',x.volume],['Auteur',x.author],['Dessinateur',x.artist],['Héros',x.hero],['Univers',x.universe],['Catégorie',x.categoryTag],['Cycle',x.cycle],['Rang',Number(x.order)>0?x.order:''],['Langue',x.vo?'VO':'VF'],['Disponibilité',future?'À venir':'Disponible'],['Date de sortie',x.date?x.date.split('-').reverse().join('/'):future?'Non annoncée':'']]){if(v!==undefined&&v!==null&&String(v).trim()){el('dt',k,dl);el('dd',String(v),dl)}}if(x.synopsis){el('h3','Synopsis',detailContent);el('p',x.synopsis,detailContent)}detail.showModal()}
 function cards(parent,items,future){const grid=el('div','',parent,'grid');for(const x of items){const card=el('article','',grid),cover=el('div','',card,'cover');card.tabIndex=0;card.setAttribute('role','button');card.setAttribute('aria-label','Voir '+(x.title||'le comic'));card.onclick=()=>showComic(x,future);card.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();showComic(x,future)}};if(coverSource(x)){const img=el('img','',cover);img.loading='lazy';attachCover(img,x)}else el('div',future?'À venir':'Sans couverture',cover,'placeholder');if(x.vo)el('span','VO',cover,'vo');el('strong',x.title||'Sans titre',card);el('small',[x.volume?'Tome '+x.volume:'',future&&x.date?x.date.split('-').reverse().join('/'):''].filter(Boolean).join(' · '),card)}}
 function series(parent,items,future){const groups=group(items,x=>x.cycle||x.series||'');for(const [name,arr] of [...groups].sort((a,b)=>cmp(a[0],b[0]))){if(name)el('h4',name,parent,'series');cards(parent,arr.sort(future?(a,b)=>cmp(a.date,b.date)||order(a,b):order),future)}}

@@ -55,6 +55,10 @@ article.comicPressed{transform:scale(.90);transition-duration:65ms}
 /* Native tap highlight is replaced by a smooth height animation. */
 summary,.navActions button{-webkit-tap-highlight-color:transparent;touch-action:manipulation;user-select:none;-webkit-user-select:none}
 summary:focus:not(:focus-visible),.navActions button:focus:not(:focus-visible){outline:none}
+/* Subtle tactile feedback without changing layout or colors. */
+summary{transform:scale(1);transform-origin:center;transition:transform 120ms ease-out}
+summary:active{transform:scale(.97);transition-duration:65ms;transition-timing-function:ease-out}
+@media(prefers-reduced-motion:reduce){summary,summary:active{transform:none;transition:none}}
 summary:focus-visible{outline:2px solid #efc45c;outline-offset:2px}
 details[open]>:not(summary){animation:none}
 details.categoryAnimating{overflow:hidden}
